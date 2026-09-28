@@ -20,12 +20,24 @@ class DiceCELoss(nn.Module):
         dice_weight=0.5,
         ce_weight=0.5,
         smooth=1e-5,
+        class_weights=None,
     ):
         super().__init__()
 
         self.dice_weight = dice_weight
         self.ce_weight = ce_weight
         self.smooth = smooth
+
+        if class_weights is not None:
+            self.register_buffer(
+                "class_weights",
+                torch.tensor(
+                    class_weights,
+                    dtype=torch.float32,
+                ),
+            )
+        else:
+            self.class_weights = None
 
     def forward(self, logits, targets):
         """
@@ -43,6 +55,7 @@ class DiceCELoss(nn.Module):
         ce_loss = F.cross_entropy(
             logits,
             targets,
+            weight=self.class_weights,
         )
 
         # ---------------------------------

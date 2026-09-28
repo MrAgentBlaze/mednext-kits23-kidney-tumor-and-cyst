@@ -151,6 +151,7 @@ model = create_mednext_v1(
 criterion = DiceCELoss(
     dice_weight=0.5,
     ce_weight=0.5,
+    class_weights=[1.0, 1.0, 2.0, 4.0],
 ).to(device)
 
 
