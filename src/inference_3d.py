@@ -86,8 +86,11 @@ def get_starts(size, patch_size):
     return starts
 
 
-def load_case(case_id):
-    case_dir = DATA_ROOT / case_id
+def load_case(case_id, data_root=None):
+    if data_root is None:
+        data_root = DATA_ROOT
+
+    case_dir = Path(data_root) / case_id
 
     image_path = case_dir / "imaging.nii.gz"
     label_path = case_dir / "segmentation.nii.gz"
@@ -104,6 +107,22 @@ def load_case(case_id):
 
     image_nii = nib.load(str(image_path))
     label_nii = nib.load(str(label_path))
+
+    if image_nii.shape != label_nii.shape:
+        raise ValueError(
+            f"{case_id}: image-label shape mismatch: "
+            f"{image_nii.shape} vs {label_nii.shape}"
+        )
+
+    if not np.allclose(
+        image_nii.affine,
+        label_nii.affine,
+        atol=1e-5,
+        rtol=0,
+    ):
+        raise ValueError(
+            f"{case_id}: image-label affine mismatch."
+        )
 
     image = image_nii.get_fdata(
         dtype=np.float32
@@ -147,7 +166,7 @@ def normalize_ct(image):
 # Model
 # ============================================================
 
-def create_model():
+def create_model(checkpoint_path=None):
     model = create_mednext_v1(
         num_input_channels=1,
         num_classes=4,
@@ -156,8 +175,11 @@ def create_model():
         deep_supervision=False,
     )
 
+    if checkpoint_path is None:
+        checkpoint_path = CHECKPOINT
+
     checkpoint = torch.load(
-        CHECKPOINT,
+        checkpoint_path,
         map_location=DEVICE,
     )
 
@@ -181,7 +203,12 @@ def create_model():
 # ============================================================
 
 @torch.no_grad()
-def predict_volume(model, image):
+def predict_volume(
+    model,
+    image,
+    patch_size=None,
+    device=None,
+):
     """
     Run patch-based inference over the complete
     3D volume.
@@ -190,20 +217,35 @@ def predict_volume(model, image):
     probability accumulation.
     """
 
+    if patch_size is None:
+        patch_size = PATCH_SIZE
+
+    if device is None:
+        device = DEVICE
+
+    patch_size = tuple(patch_size)
+
+    if len(patch_size) != 3 or any(
+        size <= 0 for size in patch_size
+    ):
+        raise ValueError(
+            f"Invalid 3D patch size: {patch_size}"
+        )
+
     original_shape = image.shape
 
     print(
         f"Original volume shape: {original_shape}"
     )
 
-    pd, ph, pw = PATCH_SIZE
+    pd, ph, pw = patch_size
 
     # --------------------------------------------------------
     # Pad volume so every dimension can contain a full patch
     # --------------------------------------------------------
 
     padded_shape = tuple(
-        max(original_shape[i], PATCH_SIZE[i])
+        max(original_shape[i], patch_size[i])
         for i in range(3)
     )
 
@@ -310,7 +352,7 @@ def predict_volume(model, image):
                 ).unsqueeze(0).unsqueeze(0)
 
                 patch_tensor = patch_tensor.to(
-                    DEVICE,
+                    device,
                     non_blocking=True,
                 )
 

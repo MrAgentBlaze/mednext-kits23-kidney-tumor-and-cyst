@@ -30,15 +30,15 @@ VAL_SPLIT = r"configs\val_cases.txt"
 PATCH_SIZE = (32, 128, 128)
 
 BATCH_SIZE = 2
-
-NUM_EPOCHS = 20
+NUM_EPOCHS = 100
 
 LEARNING_RATE = 1e-4
 WEIGHT_DECAY = 1e-5
 
 NUM_WORKERS = 0
 
-OUTPUT_DIR = Path("outputs") / "mednext_s"
+# New experiment: keep the original 20-epoch results safe.
+OUTPUT_DIR = Path("outputs") / "mednext_s_100ep"
 
 BEST_MODEL_PATH = OUTPUT_DIR / "best_model.pth"
 LAST_MODEL_PATH = OUTPUT_DIR / "last_model.pth"
